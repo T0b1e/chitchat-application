@@ -137,6 +137,66 @@
       border: 1px solid var(--border);
     }
     .img-preview img { width: 100%; display: block; }
+
+    /* ── Member panel ── */
+    .member-panel {
+      position: fixed;
+      top: 56px;
+      right: 0;
+      width: 192px;
+      height: calc(100dvh - 56px);
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      transform: translateX(100%);
+      transition: transform 0.2s ease;
+      z-index: 50;
+    }
+    .member-panel.open { transform: translateX(0); }
+    .member-panel-head {
+      padding: 11px 14px 8px;
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .member-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px 0;
+    }
+    .member-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      font-size: 0.85rem;
+      color: var(--text);
+    }
+    .member-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      flex-shrink: 0;
+    }
+    .member-item.is-host .member-name { color: var(--accent); }
+    .member-badge-host {
+      font-size: 0.68rem;
+      color: var(--accent);
+      background: rgba(37,99,235,.1);
+      border-radius: 10px;
+      padding: 1px 6px;
+      flex-shrink: 0;
+    }
+
+    /* toggle btn active state */
+    .btn-members-active {
+      background: var(--bg);
+      color: var(--accent);
+    }
   </style>
 </head>
 <body>
@@ -154,9 +214,18 @@
       <div id="conn-badge" class="conn-badge offline">
         <span class="conn-dot"></span>กำลังเชื่อมต่อ
       </div>
+      <button id="members-toggle" class="btn btn-ghost"
+              style="padding: 6px 8px; font-size: 1rem;"
+              onclick="toggleMembers()" title="รายชื่อสมาชิก">👥</button>
       <button class="btn btn-ghost"
               style="color: var(--red);"
               onclick="leaveRoom()">ออก</button>
+    </div>
+
+    <!-- Member panel -->
+    <div id="member-panel" class="member-panel">
+      <div class="member-panel-head" id="member-panel-head">สมาชิก (0)</div>
+      <div class="member-list" id="member-list"></div>
     </div>
 
     <!-- Messages -->
@@ -256,13 +325,9 @@
         case 'RENAME':
           addSystem(`เปลี่ยนชื่อเป็น ${esc(msg.name)}`, '✎');
           break;
-        case 'MEMBERS': {
-          const count = msg.members.length;
-          document.getElementById('member-count').textContent =
-            `${count} คน:  ${msg.members.slice(0, 4).join(',  ')}`
-            + (count > 4 ? '  …' : '');
+        case 'MEMBERS':
+          renderMembers(msg.members);
           break;
-        }
         case 'KICK':
           addSystem('คุณถูกนำออกจากห้อง', '✕');
           setTimeout(() => location.href = '/rooms.html', 1200);
@@ -417,6 +482,31 @@
     function leaveRoom() {
       if (ws) ws.close();
       location.href = '/rooms.html';
+    }
+
+    // ── Member panel ──────────────────────────────
+    let membersOpen = false;
+
+    function toggleMembers() {
+      membersOpen = !membersOpen;
+      document.getElementById('member-panel').classList.toggle('open', membersOpen);
+      document.getElementById('members-toggle').classList.toggle('btn-members-active', membersOpen);
+    }
+
+    function renderMembers(members) {
+      const count = members.length;
+      document.getElementById('member-count').textContent =
+        `${count} คน:  ${members.slice(0, 4).join(',  ')}` + (count > 4 ? '  …' : '');
+      document.getElementById('member-panel-head').textContent = `สมาชิก (${count})`;
+      document.getElementById('member-list').innerHTML = members.map(name => {
+        const isHost = name.includes('(host)');
+        const display = esc(isHost ? name.replace('(host)', '').trim() : name);
+        return `<div class="member-item${isHost ? ' is-host' : ''}">
+          <span class="member-dot"></span>
+          <span class="member-name" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${display}</span>
+          ${isHost ? '<span class="member-badge-host">host</span>' : ''}
+        </div>`;
+      }).join('');
     }
 
     // ── Start ─────────────────────────────────────

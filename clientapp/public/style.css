@@ -273,6 +273,62 @@ a { text-decoration: none; color: inherit; }
 .feature-card h3 { font-size: 0.95rem; font-weight: 600; margin-bottom: 6px; }
 .feature-card p  { font-size: 0.84rem; color: var(--subtext); font-weight: 300; }
 
+/* ── Section head ───────────────────────────────── */
+.section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+/* ── Form grid ───────────────────────────────────── */
+.form-grid {
+  display: flex;
+  gap: 10px;
+}
+
+/* ── Stack ───────────────────────────────────────── */
+.stack > * + * { margin-top: 8px; }
+
+/* ── Room actions ────────────────────────────────── */
+.room-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: 12px;
+}
+
+/* ── Host panel ──────────────────────────────────── */
+.host-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+/* ── Host badge ──────────────────────────────────── */
+.host-badge {
+  display: inline-block;
+  background: rgba(37,99,235,.1);
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 20px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+/* ── Helper text ─────────────────────────────────── */
+.helper-text {
+  font-size: 0.84rem;
+  color: var(--muted);
+  font-weight: 300;
+}
+
 /* ── Footer ─────────────────────────────────────── */
 .footer {
   border-top: 1px solid var(--border);

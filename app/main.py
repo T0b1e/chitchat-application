@@ -17,6 +17,19 @@ import hashlib
 from datetime import datetime
 from pathlib import Path
 import sys
+import io
+
+try:
+    from PIL import Image, ImageTk, ImageDraw
+    _PIL_OK = True
+except ImportError:
+    _PIL_OK = False
+
+try:
+    import pystray
+    _TRAY_OK = True
+except ImportError:
+    _TRAY_OK = False
 
 # ─────────────────────────────────────────────
 #  CONSTANTS
@@ -380,8 +393,10 @@ class ChitChat(tk.Tk):
         self.in_room    = False
         self.is_host    = False
         self.members    = []
-        self.save_dir   = Path.home() / "Downloads" / "ChitChat"
-        self.save_dir.mkdir(parents=True, exist_ok=True)
+        self._known_rooms: list = []
+        self._photo_refs: list = []
+        self._config_path = Path.home() / ".chitchat_config.json"
+        self.save_dir   = self._load_save_dir()
 
         self._build_window()
         self._build_ui()
@@ -389,8 +404,10 @@ class ChitChat(tk.Tk):
         self.discovery = Discovery(self._on_rooms_updated)
         self.discovery.start_listening()
 
+        self._tray_icon = None
         self._ping_timer = None
         self._refresh_rooms_periodically()
+        self._setup_tray()
 
     # ── Window setup ──────────────────────────
 
@@ -424,8 +441,8 @@ class ChitChat(tk.Tk):
 
         dot_frame = tk.Frame(bar, bg=C["surface"])
         dot_frame.pack(side="left", padx=10)
-        for color, cmd in [(C["red"], self.destroy),
-                           (C["yellow"], self._toggle_minimize),
+        for color, cmd in [(C["red"], self._quit_app),
+                           (C["yellow"], self._hide_window),
                            (C["green"], None)]:
             b = tk.Label(dot_frame, text="●", fg=color, bg=C["surface"],
                          cursor="hand2", font=(FONT, 11))
@@ -440,7 +457,18 @@ class ChitChat(tk.Tk):
 
         self._status_dot = tk.Label(bar, text="●", fg=C["border"],
                                     bg=C["surface"], font=(FONT, 9))
-        self._status_dot.pack(side="right", padx=10)
+        self._status_dot.pack(side="right", padx=(0, 10))
+
+        self._opacity_var = tk.DoubleVar(value=0.98)
+        opacity_slider = ttk.Scale(
+            bar, from_=0.25, to=1.0,
+            orient="horizontal", length=64,
+            variable=self._opacity_var,
+            command=lambda v: self.wm_attributes("-alpha", float(v))
+        )
+        opacity_slider.pack(side="right", padx=(0, 4))
+        tk.Label(bar, text="◑", fg=C["muted"], bg=C["surface"],
+                 font=(FONT, 9)).pack(side="right")
 
         for widget in (bar, title):
             widget.bind("<ButtonPress-1>", self._drag_start_fn)
@@ -456,14 +484,45 @@ class ChitChat(tk.Tk):
             y = e.y_root - self._drag_start[1]
             self.geometry(f"+{x}+{y}")
 
-    def _toggle_minimize(self):
-        self.overrideredirect(False)
-        self.iconify()
-        def restore(e):
-            self.deiconify()
-            self.overrideredirect(True)
-            self.wm_attributes("-topmost", True)
-        self.bind("<Map>", restore)
+    def _hide_window(self):
+        self.withdraw()
+
+    def _show_window(self):
+        self.deiconify()
+        self.wm_attributes("-topmost", True)
+        self.lift()
+        self.focus_force()
+
+    def _quit_app(self, *_):
+        if hasattr(self, "_tray_icon") and self._tray_icon:
+            self._tray_icon.stop()
+        self.destroy()
+
+    def _setup_tray(self):
+        if not (_PIL_OK and _TRAY_OK):
+            return
+
+        size = 64
+        img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        draw.ellipse([2, 2, size - 2, size - 2], fill="#2563eb")
+        draw.ellipse([18, 16, 30, 28], fill="white")
+        draw.ellipse([34, 16, 46, 28], fill="white")
+        draw.ellipse([10, 34, 54, 52], fill="white", outline="white")
+
+        menu = pystray.Menu(
+            pystray.MenuItem("แสดง / ซ่อน", self._tray_toggle, default=True),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("ออกจากโปรแกรม", self._quit_app),
+        )
+        self._tray_icon = pystray.Icon("ChitChat", img, "ChitChat", menu)
+        threading.Thread(target=self._tray_icon.run, daemon=True).start()
+
+    def _tray_toggle(self, *_):
+        if self.winfo_viewable():
+            self.after(0, self._hide_window)
+        else:
+            self.after(0, self._show_window)
 
     # ── LOBBY ─────────────────────────────────
 
@@ -485,7 +544,7 @@ class ChitChat(tk.Tk):
                               highlightbackground=C["border"],
                               highlightcolor=C["accent"])
         name_entry.pack(side="left", padx=8, ipady=3)
-        tk.Button(name_row, text="✓", fg=C["green"], bg=C["bg"],
+        tk.Button(name_row, text="เปลียนชื่อ", fg=C["green"], bg=C["bg"],
                   relief="flat", cursor="hand2",
                   activebackground=C["bg"], activeforeground=C["green"],
                   font=(FONT, 12),
@@ -524,9 +583,17 @@ class ChitChat(tk.Tk):
         sep2.pack(fill="x", padx=14, pady=4)
 
         # Room list header
-        tk.Label(self.main_frame, text="ห้องในเครือข่าย",
+        list_hdr = tk.Frame(self.main_frame, bg=C["bg"])
+        list_hdr.pack(fill="x", padx=16, pady=(4, 2))
+        tk.Label(list_hdr, text="ห้องในเครือข่าย",
                  fg=C["muted"], bg=C["bg"],
-                 font=(FONT, 9)).pack(anchor="w", padx=16, pady=(4, 2))
+                 font=(FONT, 9)).pack(side="left")
+        tk.Button(list_hdr, text="↻", fg=C["accent"], bg=C["bg"],
+                  relief="flat", cursor="hand2",
+                  activebackground=C["bg"], activeforeground=C["accent"],
+                  font=(FONT, 11),
+                  command=self._force_refresh_rooms
+                  ).pack(side="right")
 
         list_outer = tk.Frame(self.main_frame, bg=C["bg"])
         list_outer.pack(fill="both", expand=True, padx=14, pady=(0, 4))
@@ -657,6 +724,11 @@ class ChitChat(tk.Tk):
                                       fg=C["muted"], bg=C["surface"],
                                       font=(FONT, 9))
         self._member_label.pack(anchor="w")
+        ip_str = getattr(self, "_room_ip", "?")
+        port_str = getattr(self, "_room_port", "?")
+        tk.Label(left_hdr, text=f"{ip_str}  :  {port_str}",
+                 fg=C["border"], bg=C["surface"],
+                 font=(FONT, 8)).pack(anchor="w")
 
         right_hdr = tk.Frame(hdr, bg=C["surface"])
         right_hdr.pack(side="right", padx=8, pady=8)
@@ -816,7 +888,55 @@ class ChitChat(tk.Tk):
         self._msg_canvas.update_idletasks()
         self._msg_canvas.yview_moveto(1.0)
 
+    def _append_image_message(self, sender: str, filename: str,
+                              data_b64: str, timestamp=None):
+        ts_str = timestamp or ts()
+        row = tk.Frame(self._msg_inner, bg=C["bg"])
+        row.pack(fill="x", padx=10, pady=4)
+
+        header = tk.Frame(row, bg=C["bg"])
+        header.pack(fill="x")
+        tk.Label(header, text=sender, fg=C["accent2"],
+                 bg=C["bg"], font=(FONT, 10, "bold")).pack(side="left")
+        tk.Label(header, text=f"  {ts_str}",
+                 fg=C["muted"], bg=C["bg"],
+                 font=(FONT, 8)).pack(side="left")
+
+        if _PIL_OK:
+            try:
+                img_data = base64.b64decode(data_b64)
+                img = Image.open(io.BytesIO(img_data))
+                img.thumbnail((240, 200), Image.LANCZOS)
+                photo = ImageTk.PhotoImage(img)
+                self._photo_refs.append(photo)
+
+                img_frame = tk.Frame(row, bg=C["bg"])
+                img_frame.pack(anchor="w", pady=(3, 0))
+                tk.Label(img_frame, image=photo, bg=C["bg"],
+                         cursor="hand2").pack(anchor="w")
+                tk.Button(img_frame, text="⬇  บันทึก",
+                          fg=C["surface"], bg=C["yellow"],
+                          relief="flat", cursor="hand2",
+                          activebackground=C["yellow"],
+                          activeforeground=C["surface"],
+                          font=(FONT, 9, "bold"), padx=8, pady=2,
+                          command=lambda: self._save_file(filename, data_b64)
+                          ).pack(anchor="w", pady=(4, 0))
+            except Exception:
+                self._append_file_message(sender, filename, data_b64,
+                                          MSG_TYPE_IMAGE, timestamp)
+        else:
+            self._append_file_message(sender, filename, data_b64,
+                                      MSG_TYPE_IMAGE, timestamp)
+
+        self._msg_canvas.update_idletasks()
+        self._msg_canvas.yview_moveto(1.0)
+
     def _save_file(self, filename: str, data_b64: str):
+        if self.save_dir is None:
+            self._choose_save_dir()
+            if self.save_dir is None:
+                return
         try:
             data = base64.b64decode(data_b64)
             out_path = self.save_dir / filename
@@ -852,6 +972,8 @@ class ChitChat(tk.Tk):
         self.is_host   = True
         self.in_room   = True
         self._cur_room = name
+        self._room_ip  = self.my_ip
+        self._room_port = port
 
         self.discovery.start_broadcasting({
             "room_name":  name,
@@ -880,6 +1002,8 @@ class ChitChat(tk.Tk):
         self.is_host  = False
         self.in_room  = True
         self._cur_room = name
+        self._room_ip  = ip
+        self._room_port = port
         self._update_status(True)
         self._show_room(name)
         self._append_message("", f"เข้าร่วมห้อง '{name}' แล้ว  (โฮสต์: {room.get('host_name')})",
@@ -1008,7 +1132,10 @@ class ChitChat(tk.Tk):
             msg = {"type": msg_type, "name": self.my_name,
                    "filename": filename, "data": b64, "ts": ts()}
             self._dispatch_send(msg)
-            self._append_file_message(self.my_name, filename, b64, msg_type)
+            if msg_type == MSG_TYPE_IMAGE:
+                self._append_image_message(self.my_name, filename, b64)
+            else:
+                self._append_file_message(self.my_name, filename, b64, msg_type)
         except Exception as e:
             messagebox.showerror("ข้อผิดพลาด", f"ส่งไฟล์ไม่ได้:\n{e}")
 
@@ -1033,10 +1160,14 @@ class ChitChat(tk.Tk):
             self._append_message(name, msg.get("text", ""),
                                  color=C["accent2"], timestamp=mts)
 
-        elif mtype in (MSG_TYPE_FILE, MSG_TYPE_IMAGE):
+        elif mtype == MSG_TYPE_IMAGE:
+            self._append_image_message(name, msg.get("filename", "image"),
+                                       msg.get("data", ""), mts)
+
+        elif mtype == MSG_TYPE_FILE:
             self._append_file_message(name, msg.get("filename", "file"),
                                       msg.get("data", ""),
-                                      mtype, mts)
+                                      MSG_TYPE_FILE, mts)
 
         elif mtype == MSG_TYPE_JOIN:
             self._append_message("", f"{name} เข้าร่วมแล้ว",
@@ -1075,10 +1206,21 @@ class ChitChat(tk.Tk):
         self.after(0, self._refresh_room_list, rooms)
 
     def _refresh_room_list(self, rooms):
-        filtered = [r for r in rooms if r.get("ip") != self.my_ip]
+        my_port = self.server.port if self.server else None
+        filtered = [r for r in rooms
+                    if not (r.get("ip") == self.my_ip
+                            and r.get("port") == my_port)]
+        self._known_rooms = filtered
         if not self.in_room and hasattr(self, "_room_list_frame"):
             try:
                 self._populate_rooms(filtered)
+            except Exception:
+                pass
+
+    def _force_refresh_rooms(self):
+        if not self.in_room and hasattr(self, "_room_list_frame"):
+            try:
+                self._populate_rooms(self._known_rooms)
             except Exception:
                 pass
 
@@ -1093,20 +1235,44 @@ class ChitChat(tk.Tk):
 
     # ── MISC ──────────────────────────────────
 
-    def _short_path(self, p: Path, max_len: int = 28) -> str:
+    def _load_save_dir(self) -> Path | None:
+        try:
+            cfg = json.loads(self._config_path.read_text(encoding="utf-8"))
+            p = Path(cfg["save_dir"])
+            if p.exists():
+                return p
+        except Exception:
+            pass
+        return None
+
+    def _persist_save_dir(self):
+        try:
+            self._config_path.write_text(
+                json.dumps({"save_dir": str(self.save_dir)}, ensure_ascii=False),
+                encoding="utf-8"
+            )
+        except Exception:
+            pass
+
+    def _short_path(self, p: Path | None, max_len: int = 28) -> str:
+        if p is None:
+            return "ยังไม่ได้เลือกโฟลเดอร์"
         s = str(p)
         return s if len(s) <= max_len else "…" + s[-(max_len - 1):]
 
     def _choose_save_dir(self):
+        initial = str(self.save_dir) if self.save_dir else str(Path.home())
         new_dir = filedialog.askdirectory(
             title="เลือกโฟลเดอร์สำหรับบันทึกไฟล์",
-            initialdir=str(self.save_dir)
+            initialdir=initial
         )
         if new_dir:
             self.save_dir = Path(new_dir)
-            self.save_dir.mkdir(parents=True, exist_ok=True)
-            if hasattr(self, "_save_dir_label"):
+            self._persist_save_dir()
+            try:
                 self._save_dir_label.config(text=self._short_path(self.save_dir))
+            except Exception:
+                pass
 
     def _apply_name(self):
         new_name = self._name_var.get().strip() if hasattr(self, "_name_var") \

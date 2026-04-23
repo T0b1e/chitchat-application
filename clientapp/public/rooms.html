@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Rooms - ChitChat</title>
+  <title>ห้องสนทนา - ChitChat</title>
   <link rel="stylesheet" href="/style.css">
   <style>
     @keyframes pulse {
@@ -11,14 +11,131 @@
       50% { opacity: 0.25; }
     }
     .pulse-dot {
-      width: 7px;
-      height: 7px;
+      width: 6px;
+      height: 6px;
       border-radius: 50%;
       background: var(--green);
       display: inline-block;
       animation: pulse 2s infinite;
       flex-shrink: 0;
     }
+
+    /* Slim top bar for name */
+    .name-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 12px;
+    }
+    .name-bar-label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .name-bar .input {
+      flex: 1;
+      max-width: 220px;
+      padding: 6px 10px;
+      font-size: 0.88rem;
+      border-color: transparent;
+      background: var(--bg);
+    }
+    .name-bar .input:focus { border-color: var(--accent); }
+
+    /* Section row: label + form inline */
+    .section-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .section-row-label {
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--subtext);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .section-row .input {
+      flex: 1;
+      min-width: 120px;
+      max-width: 240px;
+      padding: 7px 11px;
+      font-size: 0.88rem;
+    }
+    .btn-sm {
+      padding: 7px 16px;
+      font-size: 0.86rem;
+    }
+
+    /* Network bar */
+    .network-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      margin-top: 18px;
+    }
+    .network-bar-label {
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--subtext);
+    }
+    .network-status {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* Room list overrides: lighter weight */
+    .room-name   { font-size: 0.9rem; font-weight: 500; }
+    .room-meta   { font-size: 0.78rem; }
+    .room-card   { padding: 11px 14px; margin-bottom: 7px; }
+    .host-panel  { padding: 10px 13px; }
+
+    /* IP join: inline compact */
+    .ip-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-top: 14px;
+    }
+    .ip-row-label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .ip-row .input {
+      flex: 1;
+      max-width: 160px;
+      padding: 6px 10px;
+      font-size: 0.88rem;
+      background: var(--bg);
+      border-color: transparent;
+    }
+    .ip-row .input:focus { border-color: var(--accent); }
+
+    /* Empty state smaller */
+    .empty-state {
+      padding: 32px 20px;
+      font-size: 0.85rem;
+    }
+    .empty-state .empty-icon { font-size: 1.6rem; margin-bottom: 8px; }
+
+    /* Helper tweak */
+    .helper-text { font-size: 0.78rem; }
   </style>
 </head>
 <body>
@@ -26,59 +143,53 @@
   <nav class="nav">
     <a href="/" class="nav-logo">ChitChat</a>
     <div class="nav-links">
-      <a href="/" class="nav-link">Back Home</a>
+      <a href="/" class="nav-link">← กลับหน้าหลัก</a>
     </div>
   </nav>
 
-  <main class="container" style="padding-top: 28px; padding-bottom: 56px;">
-    <div class="card" style="margin-bottom: 22px;">
-      <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-        <span class="helper-text" style="white-space: nowrap;">Your name</span>
-        <input type="text" id="my-name" class="input"
-               placeholder="Enter your name"
-               style="flex: 1; max-width: 260px;">
-        <button class="btn btn-secondary" onclick="saveName()">Save</button>
-      </div>
+  <main class="container" style="padding-top: 20px; padding-bottom: 56px;">
+
+    <!-- Name bar -->
+    <div class="name-bar">
+      <span class="name-bar-label">ชื่อของคุณ</span>
+      <input type="text" id="my-name" class="input"
+             placeholder="กรอกชื่อที่ต้องการใช้">
+      <button class="btn btn-secondary btn-sm" onclick="saveName()">บันทึก</button>
     </div>
 
-    <div class="card" style="margin-bottom: 22px;">
-      <div class="section-head">
-        <div>
-          <h2 style="font-size: 1.05rem; font-weight: 600;">Create and manage rooms</h2>
-          <div class="helper-text">Host rooms on the website, then edit, close, or reopen them later.</div>
-        </div>
+    <!-- Create room section -->
+    <div class="card" style="margin-bottom: 12px;">
+      <div class="section-row">
+        <span class="section-row-label">สร้างห้องสนทนา</span>
+        <input type="text" id="room-name" class="input" placeholder="ชื่อห้อง...">
+        <button class="btn btn-primary btn-sm" onclick="createRoom()">+ สร้างห้อง</button>
       </div>
-      <div class="form-grid" style="margin-top: 14px;">
-        <input type="text" id="room-name" class="input" placeholder="Room name">
-        <button class="btn btn-primary" onclick="createRoom()">Create room</button>
-      </div>
-      <div id="hosted-rooms" class="stack" style="margin-top: 14px;"></div>
+      <div id="hosted-rooms" class="stack"></div>
     </div>
 
-    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
-      <h2 style="font-size: 1.1rem; font-weight: 600;">Rooms on your network</h2>
-      <div style="display: flex; align-items: center; gap: 7px;">
+    <!-- Network rooms -->
+    <div class="network-bar">
+      <span class="network-bar-label">ห้องสนทนาในเครือข่าย</span>
+      <div class="network-status">
         <span class="pulse-dot"></span>
-        <span id="refresh-ts" class="helper-text">Scanning...</span>
+        <span id="refresh-ts" class="helper-text">กำลังสแกน...</span>
       </div>
     </div>
 
     <div id="rooms-list">
-      <div class="empty-state">
-        <div style="font-size: 2rem; margin-bottom: 8px;">📡</div>
-        Scanning for rooms on your network...
+      <div class="empty-state" style="text-align: center; color: var(--muted);">
+        <div class="empty-icon">📡</div>
+        กำลังค้นหาห้องสนทนาในเครือข่าย...
       </div>
     </div>
 
-    <div class="card" style="margin-top: 24px;">
-      <div class="helper-text" style="margin-bottom: 10px;">Join directly by IP</div>
-      <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-        <input type="text" id="manual-ip" class="input"
-               placeholder="192.168.x.x"
-               style="max-width: 180px;">
-        <button class="btn btn-primary" onclick="manualJoin()">Connect</button>
-      </div>
+    <!-- IP join -->
+    <div class="ip-row">
+      <span class="ip-row-label">เชื่อมต่อด้วย IP</span>
+      <input type="text" id="manual-ip" class="input" placeholder="192.168.x.x">
+      <button class="btn btn-secondary btn-sm" onclick="manualJoin()">เชื่อมต่อ</button>
     </div>
+
   </main>
 
   <script>
@@ -89,12 +200,8 @@
     nameInput.value = localStorage.getItem('chitchat_name') || '';
     roomNameInput.value = localStorage.getItem('chitchat_last_room_name') || '';
 
-    nameInput.addEventListener('keydown', event => {
-      if (event.key === 'Enter') saveName();
-    });
-    roomNameInput.addEventListener('keydown', event => {
-      if (event.key === 'Enter') createRoom();
-    });
+    nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') saveName(); });
+    roomNameInput.addEventListener('keydown', e => { if (e.key === 'Enter') createRoom(); });
 
     function esc(value) {
       return String(value)
@@ -117,23 +224,18 @@
       const name = nameInput.value.trim();
       if (!name) return;
       localStorage.setItem('chitchat_name', name);
-      toast('Name saved');
+      toast('บันทึกชื่อเรียบร้อยแล้ว');
     }
 
     function getName() {
       return localStorage.getItem('chitchat_name') || nameInput.value.trim();
     }
 
-    function roomKey(ip, port) {
-      return `${ip}:${port}`;
-    }
+    function roomKey(ip, port) { return `${ip}:${port}`; }
 
     function getHostedRooms() {
-      try {
-        return JSON.parse(localStorage.getItem(HOSTED_ROOMS_KEY) || '{}');
-      } catch {
-        return {};
-      }
+      try { return JSON.parse(localStorage.getItem(HOSTED_ROOMS_KEY) || '{}'); }
+      catch { return {}; }
     }
 
     function setHostedRooms(rooms) {
@@ -142,14 +244,7 @@
 
     function rememberHostedRoom(room) {
       const rooms = getHostedRooms();
-      rooms[room.key] = {
-        key: room.key,
-        host_token: room.host_token,
-        room_name: room.room_name,
-        host_name: getName(),
-        ip: room.ip,
-        port: room.port,
-      };
+      rooms[room.key] = { key: room.key, host_token: room.host_token, room_name: room.room_name, host_name: getName(), ip: room.ip, port: room.port };
       setHostedRooms(rooms);
       renderHostedRooms();
     }
@@ -171,12 +266,7 @@
 
     function joinRoom(ip, port, roomName) {
       const name = getName();
-      if (!name) {
-        nameInput.focus();
-        toast('Please enter your name first');
-        return;
-      }
-
+      if (!name) { nameInput.focus(); toast('กรุณากรอกชื่อของคุณก่อน'); return; }
       localStorage.setItem('chitchat_name', name);
       const params = new URLSearchParams({ ip, port, room: roomName, name });
       location.href = `/chat.html?${params}`;
@@ -190,17 +280,8 @@
     async function createRoom() {
       const hostName = getName();
       const roomName = roomNameInput.value.trim();
-
-      if (!hostName) {
-        nameInput.focus();
-        toast('Please enter your name first');
-        return;
-      }
-      if (!roomName) {
-        roomNameInput.focus();
-        toast('Please enter a room name');
-        return;
-      }
+      if (!hostName) { nameInput.focus(); toast('กรุณากรอกชื่อของคุณก่อน'); return; }
+      if (!roomName) { roomNameInput.focus(); toast('กรุณากรอกชื่อห้องสนทนา'); return; }
 
       try {
         const response = await fetch('/api/rooms', {
@@ -209,71 +290,56 @@
           body: JSON.stringify({ room_name: roomName, host_name: hostName }),
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.detail || 'Failed to create room');
-
+        if (!response.ok) throw new Error(data.detail || 'ไม่สามารถสร้างห้องได้');
         localStorage.setItem('chitchat_last_room_name', roomName);
         rememberHostedRoom(data);
         joinRoom(data.ip, data.port, data.room_name);
       } catch (error) {
-        toast(error.message || 'Failed to create room');
+        toast(error.message || 'ไม่สามารถสร้างห้องได้');
       }
     }
 
     async function editHostedRoom(key) {
       const hosted = getHostedRooms()[key];
       if (!hosted) return;
-
-      const nextName = prompt('Edit room name', hosted.room_name || 'room');
+      const nextName = prompt('แก้ไขชื่อห้องสนทนา', hosted.room_name || 'ห้อง');
       if (nextName == null) return;
       const roomName = nextName.trim();
-      if (!roomName) {
-        toast('Room name cannot be empty');
-        return;
-      }
+      if (!roomName) { toast('ชื่อห้องต้องไม่ว่างเปล่า'); return; }
 
       try {
         const response = await fetch('/api/rooms', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            key,
-            token: hosted.host_token,
-            room_name: roomName,
-            host_name: hosted.host_name || getName(),
-          }),
+          body: JSON.stringify({ key, token: hosted.host_token, room_name: roomName, host_name: hosted.host_name || getName() }),
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.detail || 'Failed to update room');
-
-        updateHostedRoom(key, {
-          room_name: data.room.room_name,
-          host_name: data.room.host_name,
-        });
+        if (!response.ok) throw new Error(data.detail || 'ไม่สามารถอัปเดตห้องได้');
+        updateHostedRoom(key, { room_name: data.room.room_name, host_name: data.room.host_name });
         roomNameInput.value = data.room.room_name;
         localStorage.setItem('chitchat_last_room_name', data.room.room_name);
-        toast('Room updated');
+        toast('อัปเดตห้องเรียบร้อยแล้ว');
         loadRooms();
       } catch (error) {
-        toast(error.message || 'Failed to update room');
+        toast(error.message || 'ไม่สามารถอัปเดตห้องได้');
       }
     }
 
     async function closeHostedRoom(key) {
       const hosted = getHostedRooms()[key];
       if (!hosted) return;
-      if (!confirm(`Close room "${hosted.room_name}"?`)) return;
+      if (!confirm(`ต้องการปิดห้อง "${hosted.room_name}" ใช่หรือไม่?`)) return;
 
       try {
         const params = new URLSearchParams({ key, token: hosted.host_token });
         const response = await fetch(`/api/rooms?${params}`, { method: 'DELETE' });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.detail || 'Failed to close room');
-
+        if (!response.ok) throw new Error(data.detail || 'ไม่สามารถปิดห้องได้');
         forgetHostedRoom(key);
-        toast('Room closed');
+        toast('ปิดห้องเรียบร้อยแล้ว');
         loadRooms();
       } catch (error) {
-        toast(error.message || 'Failed to close room');
+        toast(error.message || 'ไม่สามารถปิดห้องได้');
       }
     }
 
@@ -282,33 +348,25 @@
       const el = document.getElementById('hosted-rooms');
 
       if (!hosted.length) {
-        el.innerHTML = '<div class="helper-text">Your hosted rooms will appear here after you create one.</div>';
+        el.innerHTML = '<div class="helper-text" style="margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border);">ห้องที่คุณสร้างจะแสดงที่นี่</div>';
         return;
       }
 
-      el.innerHTML = hosted.map(room => `
-        <div class="host-panel">
-          <div class="room-info">
-            <div class="room-name">
-              # ${esc(room.room_name || 'room')}
-              <span class="host-badge">Hosted by you</span>
+      el.innerHTML = `<div style="border-top: 1px solid var(--border); margin-top: 8px; padding-top: 8px;" class="stack">` +
+        hosted.map(room => `
+          <div class="host-panel">
+            <div class="room-info">
+              <div class="room-name"># ${esc(room.room_name || 'ห้อง')} <span class="host-badge">ของคุณ</span></div>
+              <div class="room-meta">${esc(room.ip)} · พอร์ต ${Number(room.port) || 54322}</div>
             </div>
-            <div class="room-meta">${esc(room.ip)} · Port ${Number(room.port) || 54322}</div>
+            <div class="room-actions">
+              <button class="btn btn-green btn-sm"
+                onclick="joinRoom(${JSON.stringify(room.ip)}, ${Number(room.port) || 54322}, ${JSON.stringify(room.room_name || 'ห้อง')})">เข้าร่วม</button>
+              <button class="btn btn-secondary btn-sm" onclick="editHostedRoom(${JSON.stringify(room.key)})">แก้ไข</button>
+              <button class="btn btn-red btn-sm" onclick="closeHostedRoom(${JSON.stringify(room.key)})">ปิดห้อง</button>
+            </div>
           </div>
-          <div class="room-actions">
-            <button class="btn btn-green"
-              onclick="joinRoom(${JSON.stringify(room.ip)}, ${Number(room.port) || 54322}, ${JSON.stringify(room.room_name || 'room')})">
-              Join
-            </button>
-            <button class="btn btn-secondary" onclick="editHostedRoom(${JSON.stringify(room.key)})">
-              Edit
-            </button>
-            <button class="btn btn-red" onclick="closeHostedRoom(${JSON.stringify(room.key)})">
-              Close
-            </button>
-          </div>
-        </div>
-      `).join('');
+        `).join('') + `</div>`;
     }
 
     function renderRooms(rooms) {
@@ -317,10 +375,10 @@
 
       if (!rooms.length) {
         el.innerHTML = `
-          <div class="empty-state">
-            <div style="font-size: 2rem; margin-bottom: 8px;">📡</div>
-            No rooms found on this network yet.<br>
-            <span style="font-size: 0.8rem;">Create a room above or make sure another ChitChat host is running.</span>
+          <div class="empty-state" style="text-align: center; color: var(--muted);">
+            <div class="empty-icon">🔍</div>
+            ยังไม่พบห้องสนทนาในเครือข่ายนี้<br>
+            <span style="font-size: 0.78rem;">ลองสร้างห้องใหม่ หรือตรวจสอบว่ามีผู้ใช้งาน ChitChat ในเครือข่าย</span>
           </div>`;
         return;
       }
@@ -331,22 +389,13 @@
         return `
           <div class="room-card card">
             <div class="room-info">
-              <div class="room-name">
-                # ${esc(room.room_name || '?')}
-                ${isMine ? '<span class="host-badge">Hosted by you</span>' : ''}
-              </div>
+              <div class="room-name"># ${esc(room.room_name || '?')} ${isMine ? '<span class="host-badge">ของคุณ</span>' : ''}</div>
               <div class="room-meta">${esc(room.host_name || '?')} · ${esc(room.ip || '?')}</div>
             </div>
             <div class="room-actions">
-              <button class="btn btn-green"
-                onclick="joinRoom(${JSON.stringify(room.ip)}, ${Number(room.port) || 54322}, ${JSON.stringify(room.room_name || 'room')})">
-                Join
-              </button>
-              ${isMine ? `
-                <button class="btn btn-secondary" onclick="editHostedRoom(${JSON.stringify(key)})">
-                  Edit
-                </button>
-              ` : ''}
+              <button class="btn btn-green btn-sm"
+                onclick="joinRoom(${JSON.stringify(room.ip)}, ${Number(room.port) || 54322}, ${JSON.stringify(room.room_name || 'ห้อง')})">เข้าร่วม</button>
+              ${isMine ? `<button class="btn btn-secondary btn-sm" onclick="editHostedRoom(${JSON.stringify(key)})">แก้ไข</button>` : ''}
             </div>
           </div>`;
       }).join('');
@@ -357,14 +406,10 @@
         const response = await fetch('/api/rooms');
         const rooms = await response.json();
         renderRooms(rooms);
-        const ts = new Date().toLocaleTimeString('th-TH', {
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        });
-        document.getElementById('refresh-ts').textContent = `Updated ${ts}`;
+        const ts = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        document.getElementById('refresh-ts').textContent = `อัปเดตเมื่อ ${ts}`;
       } catch {
-        document.getElementById('refresh-ts').textContent = 'Disconnected';
+        document.getElementById('refresh-ts').textContent = 'ไม่สามารถเชื่อมต่อได้';
       }
     }
 
