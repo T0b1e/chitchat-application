@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChitChat — แชทในเครือข่าย</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+  <nav class="nav">
+    <span class="nav-logo">ChitChat</span>
+    <div class="nav-links">
+      <a href="/rooms.html" class="nav-link">ห้องสนทนา →</a>
+    </div>
+  </nav>
+
+  <section class="hero">
+    <div class="container">
+      <div class="hero-badge">LAN Messenger</div>
+      <h1 class="hero-title">ChitChat</h1>
+      <p class="hero-sub">
+        แชทกับเพื่อนในเครือข่ายเดียวกัน<br>
+        ง่าย เบา ไม่ต้องอินเทอร์เน็ต
+      </p>
+
+      <div class="hero-actions">
+        <a id="dl-btn"
+           href="/download/ChitChat-windows-x64.exe"
+           class="btn btn-primary btn-lg"
+           download>
+          ⬇&nbsp; ดาวน์โหลด &nbsp;·&nbsp; Windows 64-bit
+        </a>
+        <a href="/rooms.html" class="btn btn-secondary btn-lg">
+          เข้าห้องผ่านเบราว์เซอร์ →
+        </a>
+      </div>
+
+      <p class="hero-note" id="dl-note">กำลังตรวจสอบไฟล์...</p>
+    </div>
+  </section>
+
+  <section class="features">
+    <div class="container">
+      <p class="features-title">ทำอะไรได้บ้าง</p>
+      <div class="features-grid">
+        <div class="feature-card">
+          <div class="feature-icon">💬</div>
+          <h3>แชทแบบ Real-time</h3>
+          <p>รับ-ส่งข้อความได้ทันที ไม่ผ่านเซิร์ฟเวอร์ภายนอก</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">📁</div>
+          <h3>แชร์ไฟล์และรูป</h3>
+          <p>ส่งไฟล์หรือรูปภาพภายในห้องได้ทันที ขนาดไม่เกิน 50 MB</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🔍</div>
+          <h3>ค้นหาห้องอัตโนมัติ</h3>
+          <p>ค้นพบห้องสนทนาในเครือข่ายโดยอัตโนมัติ ไม่ต้องใส่ IP</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div class="container">
+      <p>ChitChat · LAN Messenger · ใช้งานได้ฟรี</p>
+    </div>
+  </footer>
+
+  <script>
+    // Check whether the exe actually exists on the server
+    fetch('/download/ChitChat-windows-x64.exe', { method: 'HEAD' })
+      .then(r => {
+        const note = document.getElementById('dl-note');
+        if (r.ok) {
+          note.textContent = 'Windows 10 / 11 · 64-bit · ไม่ต้องติดตั้ง';
+        } else {
+          note.textContent = 'ยังไม่มีไฟล์ดาวน์โหลด — วางไฟล์ .exe ไว้ใน downloads/';
+          note.style.color = 'var(--red)';
+          document.getElementById('dl-btn').style.opacity = '0.45';
+          document.getElementById('dl-btn').style.pointerEvents = 'none';
+        }
+      })
+      .catch(() => {});
+  </script>
+
+</body>
+</html>

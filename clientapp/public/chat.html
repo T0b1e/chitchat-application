@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChitChat</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    body { overflow: hidden; }
+
+    /* ── Full-height chat layout ── */
+    .chat-layout {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      height: 100vh; /* fallback */
+    }
+
+    /* ── Header ── */
+    .chat-header {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 14px;
+      height: 56px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .chat-header-info  { flex: 1; min-width: 0; }
+    .chat-room-name    { font-size: 1rem; font-weight: 600; }
+    .chat-members      { font-size: 0.77rem; color: var(--muted); margin-top: 1px; }
+
+    /* ── Connection badge ── */
+    .conn-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.77rem;
+      font-weight: 400;
+      padding: 3px 10px;
+      border-radius: 20px;
+      flex-shrink: 0;
+    }
+    .conn-badge.online  { background: rgba(22,163,74,.12);  color: var(--green); }
+    .conn-badge.offline { background: rgba(239,68,68,.12);  color: var(--red);   }
+    .conn-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+    /* ── Messages ── */
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    /* ── Input area ── */
+    .chat-input-area {
+      flex-shrink: 0;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 10px 16px 14px;
+    }
+    .chat-btn-row  { display: flex; gap: 6px; margin-bottom: 8px; }
+    .chat-send-row { display: flex; gap: 8px; }
+    .chat-send-row .input { flex: 1; }
+
+    /* ── System message ── */
+    .msg-system {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.8rem;
+      padding: 2px 0;
+      user-select: none;
+    }
+
+    /* ── Bubble rows ── */
+    .msg-row         { display: flex; flex-direction: column; }
+    .msg-row.mine    { align-items: flex-end; }
+    .msg-row.other   { align-items: flex-start; }
+
+    .msg-meta {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+      margin-bottom: 3px;
+      padding: 0 4px;
+    }
+    .msg-sender       { font-size: 0.82rem; font-weight: 600; color: var(--accent2); }
+    .msg-row.mine .msg-sender { color: var(--accent); }
+    .msg-time         { font-size: 0.72rem; color: var(--muted); }
+
+    .msg-bubble {
+      max-width: min(78%, 500px);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 8px 14px;
+      font-size: 0.95rem;
+      line-height: 1.55;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+    .msg-row.mine .msg-bubble {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    /* ── File card ── */
+    .file-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      max-width: min(78%, 360px);
+    }
+    .file-icon { font-size: 1.4rem; flex-shrink: 0; }
+    .file-name {
+      flex: 1;
+      font-size: 0.88rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* ── Image preview ── */
+    .img-preview {
+      max-width: min(78%, 320px);
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .img-preview img { width: 100%; display: block; }
+  </style>
+</head>
+<body>
+
+  <div class="chat-layout">
+
+    <!-- Header -->
+    <div class="chat-header">
+      <a href="/rooms.html" class="btn btn-ghost"
+         style="padding: 6px 8px; font-size: 1.1rem; color: var(--subtext);">←</a>
+      <div class="chat-header-info">
+        <div class="chat-room-name" id="room-name">...</div>
+        <div class="chat-members"   id="member-count"></div>
+      </div>
+      <div id="conn-badge" class="conn-badge offline">
+        <span class="conn-dot"></span>กำลังเชื่อมต่อ
+      </div>
+      <button class="btn btn-ghost"
+              style="color: var(--red);"
+              onclick="leaveRoom()">ออก</button>
+    </div>
+
+    <!-- Messages -->
+    <div class="chat-messages" id="messages"></div>
+
+    <!-- Input -->
+    <div class="chat-input-area">
+      <div class="chat-btn-row">
+        <button class="btn btn-secondary"
+                style="padding: 5px 12px; font-size: .85rem;"
+                onclick="document.getElementById('file-pick').click()">
+          📎 ไฟล์
+        </button>
+        <button class="btn btn-secondary"
+                style="padding: 5px 12px; font-size: .85rem;"
+                onclick="document.getElementById('img-pick').click()">
+          🖼 รูปภาพ
+        </button>
+        <input type="file" id="file-pick" style="display:none"
+               onchange="sendFile(event)">
+        <input type="file" id="img-pick"  accept="image/*" style="display:none"
+               onchange="sendImage(event)">
+      </div>
+      <div class="chat-send-row">
+        <input type="text" id="msg-in" class="input"
+               placeholder="พิมพ์ข้อความ..." autocomplete="off">
+        <button class="btn btn-primary" onclick="sendText()">ส่ง</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // ── Params ────────────────────────────────────
+    const params    = new URLSearchParams(location.search);
+    const ROOM_IP   = params.get('ip')   || '';
+    const ROOM_PORT = params.get('port') || '54322';
+    const ROOM_NAME = params.get('room') || 'room';
+    const MY_NAME   = params.get('name')
+                   || localStorage.getItem('chitchat_name')
+                   || 'WebUser';
+
+    if (!ROOM_IP) { location.href = '/rooms.html'; }
+
+    document.getElementById('room-name').textContent = '# ' + ROOM_NAME;
+    document.title = `# ${ROOM_NAME} — ChitChat`;
+
+    // ── WebSocket ─────────────────────────────────
+    const wsUrl = `ws://${location.hostname}:${location.port}/ws/room?`
+      + new URLSearchParams({ ip: ROOM_IP, port: ROOM_PORT, name: MY_NAME });
+
+    let ws;
+
+    function connect() {
+      ws = new WebSocket(wsUrl);
+
+      ws.onopen = () => {
+        setConn(true);
+        addSystem('เชื่อมต่อกับห้องแล้ว', '→');
+      };
+
+      ws.onmessage = e => handleMsg(JSON.parse(e.data));
+      ws.onerror   = () => {};
+
+      ws.onclose = () => {
+        setConn(false);
+        addSystem('ขาดการเชื่อมต่อ', '✕');
+      };
+    }
+
+    function setConn(online) {
+      const el = document.getElementById('conn-badge');
+      el.className = 'conn-badge ' + (online ? 'online' : 'offline');
+      el.innerHTML = `<span class="conn-dot"></span>${online ? 'ออนไลน์' : 'ออฟไลน์'}`;
+    }
+
+    // ── Message handler ───────────────────────────
+    const MAX_SIZE = 50 * 1024 * 1024;
+
+    function handleMsg(msg) {
+      switch (msg.type) {
+        case 'TEXT':
+          addBubble(msg.name, msg.text, msg.ts, msg.name === MY_NAME);
+          break;
+        case 'IMAGE':
+          addImage(msg.name, msg.filename, msg.data, msg.ts, msg.name === MY_NAME);
+          break;
+        case 'FILE':
+          addFile(msg.name, msg.filename, msg.data, msg.ts, msg.name === MY_NAME);
+          break;
+        case 'JOIN':
+          addSystem(`${esc(msg.name)} เข้าร่วมแล้ว`, '→');
+          break;
+        case 'LEAVE':
+          addSystem(`${esc(msg.name)} ออกจากห้องแล้ว`, '←');
+          break;
+        case 'RENAME':
+          addSystem(`เปลี่ยนชื่อเป็น ${esc(msg.name)}`, '✎');
+          break;
+        case 'MEMBERS': {
+          const count = msg.members.length;
+          document.getElementById('member-count').textContent =
+            `${count} คน:  ${msg.members.slice(0, 4).join(',  ')}`
+            + (count > 4 ? '  …' : '');
+          break;
+        }
+        case 'KICK':
+          addSystem('คุณถูกนำออกจากห้อง', '✕');
+          setTimeout(() => location.href = '/rooms.html', 1200);
+          break;
+        case 'CLOSE':
+          addSystem('โฮสต์ปิดห้องแล้ว', '✕');
+          setTimeout(() => location.href = '/rooms.html', 1500);
+          break;
+        case 'ERROR':
+          addSystem(msg.message || 'เกิดข้อผิดพลาด', '✕');
+          break;
+      }
+    }
+
+    // ── Render helpers ────────────────────────────
+    function esc(s) {
+      return String(s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function scrollBottom() {
+      const el = document.getElementById('messages');
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function addSystem(text, icon = '') {
+      const el = document.createElement('div');
+      el.className = 'msg-system';
+      el.textContent = `${icon}  ${text}`;
+      document.getElementById('messages').appendChild(el);
+      scrollBottom();
+    }
+
+    function addBubble(sender, text, time, isMine) {
+      const row = document.createElement('div');
+      row.className = `msg-row ${isMine ? 'mine' : 'other'}`;
+      row.innerHTML = `
+        <div class="msg-meta">
+          <span class="msg-sender">${esc(sender)}</span>
+          <span class="msg-time">${esc(time || '')}</span>
+        </div>
+        <div class="msg-bubble">${esc(text)}</div>`;
+      document.getElementById('messages').appendChild(row);
+      scrollBottom();
+    }
+
+    function addFile(sender, filename, data, time, isMine) {
+      const row = document.createElement('div');
+      row.className = `msg-row ${isMine ? 'mine' : 'other'}`;
+      const fn = esc(filename || 'file');
+      row.innerHTML = `
+        <div class="msg-meta">
+          <span class="msg-sender">${esc(sender)}</span>
+          <span class="msg-time">${esc(time || '')}</span>
+        </div>
+        <div class="file-card">
+          <span class="file-icon">📎</span>
+          <span class="file-name" title="${fn}">${fn}</span>
+          <button class="btn btn-secondary"
+                  style="padding:5px 10px;font-size:.82rem;flex-shrink:0;"
+                  onclick='dlFile(${JSON.stringify(filename)},${JSON.stringify(data)})'>
+            ⬇ บันทึก
+          </button>
+        </div>`;
+      document.getElementById('messages').appendChild(row);
+      scrollBottom();
+    }
+
+    function addImage(sender, filename, data, time, isMine) {
+      const row = document.createElement('div');
+      row.className = `msg-row ${isMine ? 'mine' : 'other'}`;
+      row.innerHTML = `
+        <div class="msg-meta">
+          <span class="msg-sender">${esc(sender)}</span>
+          <span class="msg-time">${esc(time || '')}</span>
+        </div>
+        <div class="img-preview">
+          <img src="data:image/*;base64,${data}"
+               alt="${esc(filename || 'image')}" loading="lazy">
+        </div>`;
+      document.getElementById('messages').appendChild(row);
+      scrollBottom();
+    }
+
+    // ── Download helper ───────────────────────────
+    function dlFile(filename, b64) {
+      const bytes = atob(b64);
+      const buf   = new Uint8Array(bytes.length);
+      for (let i = 0; i < bytes.length; i++) buf[i] = bytes.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([buf]));
+      const a   = Object.assign(document.createElement('a'),
+                                { href: url, download: filename });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // ── Send ──────────────────────────────────────
+    function nowTs() {
+      return new Date().toLocaleTimeString('th-TH',
+        { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function sendText() {
+      const input = document.getElementById('msg-in');
+      const text  = input.value.trim();
+      if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+      const msg = { type: 'TEXT', name: MY_NAME, text, ts: nowTs() };
+      ws.send(JSON.stringify(msg));
+      addBubble(MY_NAME, text, msg.ts, true);
+      input.value = '';
+    }
+
+    document.getElementById('msg-in')
+      .addEventListener('keydown', e => { if (e.key === 'Enter') sendText(); });
+
+    async function readB64(file) {
+      return new Promise((res, rej) => {
+        const r = new FileReader();
+        r.onload  = () => res(r.result.split(',')[1]);
+        r.onerror = rej;
+        r.readAsDataURL(file);
+      });
+    }
+
+    async function sendFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      if (file.size > MAX_SIZE) { alert(`ไฟล์ต้องไม่เกิน 50 MB`); return; }
+      const data = await readB64(file);
+      const msg  = { type: 'FILE', name: MY_NAME, filename: file.name, data, ts: nowTs() };
+      if (ws?.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(msg));
+        addFile(MY_NAME, file.name, data, msg.ts, true);
+      }
+      event.target.value = '';
+    }
+
+    async function sendImage(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      if (file.size > MAX_SIZE) { alert(`รูปภาพต้องไม่เกิน 50 MB`); return; }
+      const data = await readB64(file);
+      const msg  = { type: 'IMAGE', name: MY_NAME, filename: file.name, data, ts: nowTs() };
+      if (ws?.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(msg));
+        addImage(MY_NAME, file.name, data, msg.ts, true);
+      }
+      event.target.value = '';
+    }
+
+    function leaveRoom() {
+      if (ws) ws.close();
+      location.href = '/rooms.html';
+    }
+
+    // ── Start ─────────────────────────────────────
+    connect();
+  </script>
+
+</body>
+</html>

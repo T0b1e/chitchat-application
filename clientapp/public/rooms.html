@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rooms - ChitChat</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.25; }
+    }
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      display: inline-block;
+      animation: pulse 2s infinite;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <nav class="nav">
+    <a href="/" class="nav-logo">ChitChat</a>
+    <div class="nav-links">
+      <a href="/" class="nav-link">Back Home</a>
+    </div>
+  </nav>
+
+  <main class="container" style="padding-top: 28px; padding-bottom: 56px;">
+    <div class="card" style="margin-bottom: 22px;">
+      <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+        <span class="helper-text" style="white-space: nowrap;">Your name</span>
+        <input type="text" id="my-name" class="input"
+               placeholder="Enter your name"
+               style="flex: 1; max-width: 260px;">
+        <button class="btn btn-secondary" onclick="saveName()">Save</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom: 22px;">
+      <div class="section-head">
+        <div>
+          <h2 style="font-size: 1.05rem; font-weight: 600;">Create and manage rooms</h2>
+          <div class="helper-text">Host rooms on the website, then edit, close, or reopen them later.</div>
+        </div>
+      </div>
+      <div class="form-grid" style="margin-top: 14px;">
+        <input type="text" id="room-name" class="input" placeholder="Room name">
+        <button class="btn btn-primary" onclick="createRoom()">Create room</button>
+      </div>
+      <div id="hosted-rooms" class="stack" style="margin-top: 14px;"></div>
+    </div>
+
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;">
+      <h2 style="font-size: 1.1rem; font-weight: 600;">Rooms on your network</h2>
+      <div style="display: flex; align-items: center; gap: 7px;">
+        <span class="pulse-dot"></span>
+        <span id="refresh-ts" class="helper-text">Scanning...</span>
+      </div>
+    </div>
+
+    <div id="rooms-list">
+      <div class="empty-state">
+        <div style="font-size: 2rem; margin-bottom: 8px;">📡</div>
+        Scanning for rooms on your network...
+      </div>
+    </div>
+
+    <div class="card" style="margin-top: 24px;">
+      <div class="helper-text" style="margin-bottom: 10px;">Join directly by IP</div>
+      <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+        <input type="text" id="manual-ip" class="input"
+               placeholder="192.168.x.x"
+               style="max-width: 180px;">
+        <button class="btn btn-primary" onclick="manualJoin()">Connect</button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const HOSTED_ROOMS_KEY = 'chitchat_hosted_rooms_v1';
+    const nameInput = document.getElementById('my-name');
+    const roomNameInput = document.getElementById('room-name');
+
+    nameInput.value = localStorage.getItem('chitchat_name') || '';
+    roomNameInput.value = localStorage.getItem('chitchat_last_room_name') || '';
+
+    nameInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter') saveName();
+    });
+    roomNameInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter') createRoom();
+    });
+
+    function esc(value) {
+      return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function toast(msg) {
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 2500);
+    }
+
+    function saveName() {
+      const name = nameInput.value.trim();
+      if (!name) return;
+      localStorage.setItem('chitchat_name', name);
+      toast('Name saved');
+    }
+
+    function getName() {
+      return localStorage.getItem('chitchat_name') || nameInput.value.trim();
+    }
+
+    function roomKey(ip, port) {
+      return `${ip}:${port}`;
+    }
+
+    function getHostedRooms() {
+      try {
+        return JSON.parse(localStorage.getItem(HOSTED_ROOMS_KEY) || '{}');
+      } catch {
+        return {};
+      }
+    }
+
+    function setHostedRooms(rooms) {
+      localStorage.setItem(HOSTED_ROOMS_KEY, JSON.stringify(rooms));
+    }
+
+    function rememberHostedRoom(room) {
+      const rooms = getHostedRooms();
+      rooms[room.key] = {
+        key: room.key,
+        host_token: room.host_token,
+        room_name: room.room_name,
+        host_name: getName(),
+        ip: room.ip,
+        port: room.port,
+      };
+      setHostedRooms(rooms);
+      renderHostedRooms();
+    }
+
+    function updateHostedRoom(key, patch) {
+      const rooms = getHostedRooms();
+      if (!rooms[key]) return;
+      rooms[key] = { ...rooms[key], ...patch };
+      setHostedRooms(rooms);
+      renderHostedRooms();
+    }
+
+    function forgetHostedRoom(key) {
+      const rooms = getHostedRooms();
+      delete rooms[key];
+      setHostedRooms(rooms);
+      renderHostedRooms();
+    }
+
+    function joinRoom(ip, port, roomName) {
+      const name = getName();
+      if (!name) {
+        nameInput.focus();
+        toast('Please enter your name first');
+        return;
+      }
+
+      localStorage.setItem('chitchat_name', name);
+      const params = new URLSearchParams({ ip, port, room: roomName, name });
+      location.href = `/chat.html?${params}`;
+    }
+
+    function manualJoin() {
+      const ip = document.getElementById('manual-ip').value.trim();
+      if (ip) joinRoom(ip, 54322, 'room');
+    }
+
+    async function createRoom() {
+      const hostName = getName();
+      const roomName = roomNameInput.value.trim();
+
+      if (!hostName) {
+        nameInput.focus();
+        toast('Please enter your name first');
+        return;
+      }
+      if (!roomName) {
+        roomNameInput.focus();
+        toast('Please enter a room name');
+        return;
+      }
+
+      try {
+        const response = await fetch('/api/rooms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ room_name: roomName, host_name: hostName }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Failed to create room');
+
+        localStorage.setItem('chitchat_last_room_name', roomName);
+        rememberHostedRoom(data);
+        joinRoom(data.ip, data.port, data.room_name);
+      } catch (error) {
+        toast(error.message || 'Failed to create room');
+      }
+    }
+
+    async function editHostedRoom(key) {
+      const hosted = getHostedRooms()[key];
+      if (!hosted) return;
+
+      const nextName = prompt('Edit room name', hosted.room_name || 'room');
+      if (nextName == null) return;
+      const roomName = nextName.trim();
+      if (!roomName) {
+        toast('Room name cannot be empty');
+        return;
+      }
+
+      try {
+        const response = await fetch('/api/rooms', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            key,
+            token: hosted.host_token,
+            room_name: roomName,
+            host_name: hosted.host_name || getName(),
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Failed to update room');
+
+        updateHostedRoom(key, {
+          room_name: data.room.room_name,
+          host_name: data.room.host_name,
+        });
+        roomNameInput.value = data.room.room_name;
+        localStorage.setItem('chitchat_last_room_name', data.room.room_name);
+        toast('Room updated');
+        loadRooms();
+      } catch (error) {
+        toast(error.message || 'Failed to update room');
+      }
+    }
+
+    async function closeHostedRoom(key) {
+      const hosted = getHostedRooms()[key];
+      if (!hosted) return;
+      if (!confirm(`Close room "${hosted.room_name}"?`)) return;
+
+      try {
+        const params = new URLSearchParams({ key, token: hosted.host_token });
+        const response = await fetch(`/api/rooms?${params}`, { method: 'DELETE' });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Failed to close room');
+
+        forgetHostedRoom(key);
+        toast('Room closed');
+        loadRooms();
+      } catch (error) {
+        toast(error.message || 'Failed to close room');
+      }
+    }
+
+    function renderHostedRooms() {
+      const hosted = Object.values(getHostedRooms());
+      const el = document.getElementById('hosted-rooms');
+
+      if (!hosted.length) {
+        el.innerHTML = '<div class="helper-text">Your hosted rooms will appear here after you create one.</div>';
+        return;
+      }
+
+      el.innerHTML = hosted.map(room => `
+        <div class="host-panel">
+          <div class="room-info">
+            <div class="room-name">
+              # ${esc(room.room_name || 'room')}
+              <span class="host-badge">Hosted by you</span>
+            </div>
+            <div class="room-meta">${esc(room.ip)} · Port ${Number(room.port) || 54322}</div>
+          </div>
+          <div class="room-actions">
+            <button class="btn btn-green"
+              onclick="joinRoom(${JSON.stringify(room.ip)}, ${Number(room.port) || 54322}, ${JSON.stringify(room.room_name || 'room')})">
+              Join
+            </button>
+            <button class="btn btn-secondary" onclick="editHostedRoom(${JSON.stringify(room.key)})">
+              Edit
+            </button>
+            <button class="btn btn-red" onclick="closeHostedRoom(${JSON.stringify(room.key)})">
+              Close
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderRooms(rooms) {
+      const el = document.getElementById('rooms-list');
+      const mine = getHostedRooms();
+
+      if (!rooms.length) {
+        el.innerHTML = `
+          <div class="empty-state">
+            <div style="font-size: 2rem; margin-bottom: 8px;">📡</div>
+            No rooms found on this network yet.<br>
+            <span style="font-size: 0.8rem;">Create a room above or make sure another ChitChat host is running.</span>
+          </div>`;
+        return;
+      }
+
+      el.innerHTML = rooms.map(room => {
+        const key = roomKey(room.ip, Number(room.port) || 54322);
+        const isMine = Boolean(mine[key]);
+        return `
+          <div class="room-card card">
+            <div class="room-info">
+              <div class="room-name">
+                # ${esc(room.room_name || '?')}
+                ${isMine ? '<span class="host-badge">Hosted by you</span>' : ''}
+              </div>
+              <div class="room-meta">${esc(room.host_name || '?')} · ${esc(room.ip || '?')}</div>
+            </div>
+            <div class="room-actions">
+              <button class="btn btn-green"
+                onclick="joinRoom(${JSON.stringify(room.ip)}, ${Number(room.port) || 54322}, ${JSON.stringify(room.room_name || 'room')})">
+                Join
+              </button>
+              ${isMine ? `
+                <button class="btn btn-secondary" onclick="editHostedRoom(${JSON.stringify(key)})">
+                  Edit
+                </button>
+              ` : ''}
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    async function loadRooms() {
+      try {
+        const response = await fetch('/api/rooms');
+        const rooms = await response.json();
+        renderRooms(rooms);
+        const ts = new Date().toLocaleTimeString('th-TH', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        });
+        document.getElementById('refresh-ts').textContent = `Updated ${ts}`;
+      } catch {
+        document.getElementById('refresh-ts').textContent = 'Disconnected';
+      }
+    }
+
+    renderHostedRooms();
+    loadRooms();
+    setInterval(loadRooms, 3000);
+  </script>
+
+</body>
+</html>
